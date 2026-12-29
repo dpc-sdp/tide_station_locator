@@ -53,6 +53,22 @@ class StationAPIConnector {
   }
 
   /**
+   * Reads an environment variable, falling back to its legacy name.
+   *
+   * @param string $name
+   *   The descriptive variable name.
+   * @param string $legacy_name
+   *   The generic name used before SD-2336. Remove this fallback once the
+   *   legacy names are gone from every environment.
+   *
+   * @return string|false
+   *   The value, or FALSE if neither variable is set.
+   */
+  protected function getEnvValue(string $name, string $legacy_name): string|false {
+    return getenv($name) ?: getenv($legacy_name);
+  }
+
+  /**
    * Helper method to connect API.
    *
    * @return mixed
@@ -77,15 +93,26 @@ class StationAPIConnector {
           $caBundlePath = '/app/keys/cacert.pem';
       }
 
-      // Initiating variables to escape phpcs errors.
-      $apiUrl = getenv('API_URL');
+      // Each value is read from its VICPOL_STATION_LOCATOR_* variable, falling
+      // back to the legacy generic name during the cutover (SD-2336).
+      // VicPol RDM API gateway base URL, with a trailing slash.
+      $apiUrl = $this->getEnvValue('VICPOL_STATION_LOCATOR_API_URL', 'API_URL');
 
-      // OAuth configuration variables.
-      $tokenEndpoint = getenv('TOKEN_END_POINT');
-      $clientId = getenv('CLIENT_ID');
-      $clientSecret = getenv('CLIENT_SECRET');
-      $rdm_auth = getenv('RDM_AUTH');
-      $resource = getenv('RESOURCE');
+      // Step 1: Entra ID OAuth2 client_credentials token request.
+      // Full URL of the VicPol Entra ID token endpoint.
+      $tokenEndpoint = $this->getEnvValue('VICPOL_STATION_LOCATOR_OAUTH_TOKEN_URL', 'TOKEN_END_POINT');
+      // Client ID of the VicPol Entra ID App Registration.
+      $clientId = $this->getEnvValue('VICPOL_STATION_LOCATOR_OAUTH_CLIENT_ID', 'CLIENT_ID');
+      // Client secret of the same App Registration, in plain text (not base64).
+      // Issued by VicPol.
+      $clientSecret = $this->getEnvValue('VICPOL_STATION_LOCATOR_OAUTH_CLIENT_SECRET', 'CLIENT_SECRET');
+      // Resource URI the token is requested for, sent as 'resource'.
+      $resource = $this->getEnvValue('VICPOL_STATION_LOCATOR_OAUTH_RESOURCE', 'RESOURCE');
+
+      // Step 2: RDM backend credential, sent verbatim in the rdmAuthorization
+      // header. Already Base64 encoded, with no trailing newline. Issued by
+      // VicPol. The exact format is in the consuming site's rotation guide.
+      $rdm_auth = $this->getEnvValue('VICPOL_STATION_LOCATOR_RDM_AUTH', 'RDM_AUTH');
 
       $client = new Client([
         'base_uri' => $apiUrl,
